@@ -11,9 +11,11 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis, Cell
 } from 'recharts'
 
-axios.defaults.baseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+})
 const storedToken = localStorage.getItem('token')
-if (storedToken) axios.defaults.headers.common.Authorization = `Bearer ${storedToken}`
+if (storedToken) apiClient.defaults.headers.common.Authorization = `Bearer ${storedToken}`
 
 const colors = ['#2563eb', '#14b8a6', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b']
 const nav = [
@@ -33,7 +35,7 @@ function ProtectedRoute({ children }) {
 }
 
 function api(path, options = {}) {
-  return axios.get(path, options).then(r => r.data)
+  return apiClient.get(path, options).then(r => r.data)
 }
 
 function AppShell() {
@@ -44,7 +46,7 @@ function AppShell() {
   const navigate = useNavigate()
   const logout = () => {
     localStorage.removeItem('token')
-    delete axios.defaults.headers.common.Authorization
+    delete apiClient.defaults.headers.common.Authorization
     navigate('/login')
   }
   return (
@@ -119,7 +121,7 @@ function Dashboard() {
   const [recent, setRecent] = useState([])
   const [error, setError] = useState('')
   useEffect(() => {
-    Promise.all([api('/api/dashboard/summary'), api('/api/dashboard/charts'), api('/api/buyers?page_size=6')])
+    Promise.all([api('/dashboard/summary'), api('/dashboard/charts'), api('/buyers?page_size=6')])
       .then(([s,c,r]) => { setSummary(s); setCharts(c); setRecent(r.items) })
       .catch(() => setError('Could not load database data. Start the backend API on port 8000.'))
   }, [])
@@ -207,7 +209,7 @@ function Discovery() {
     setSearched(true)
     const p = new URLSearchParams(Object.entries(filters).filter(([,v]) => v))
     p.set('page', String(page))
-    const data = await api(`/api/discovery/search?${p}`)
+    const data = await api(`/discovery/search?${p}`)
     setResult(data)
   }
   useEffect(() => { search() }, [page])
@@ -241,17 +243,17 @@ function BuyerDatabase() {
   const [modal,setModal] = useState(null)
   const [detail,setDetail] = useState(null)
   const [notice,setNotice] = useState('')
-  const load = () => api(`/api/buyers?search=${encodeURIComponent(search)}&country=${encodeURIComponent(country)}&status=${encodeURIComponent(status)}&source=${encodeURIComponent(source)}&sort=${encodeURIComponent(sort)}&page=${page}&page_size=10`).then(setData).catch(()=>setNotice('Unable to load buyers'))
+  const load = () => api(`/buyers?search=${encodeURIComponent(search)}&country=${encodeURIComponent(country)}&status=${encodeURIComponent(status)}&source=${encodeURIComponent(source)}&sort=${encodeURIComponent(sort)}&page=${page}&page_size=10`).then(setData).catch(()=>setNotice('Unable to load buyers'))
   useEffect(() => { load() }, [])
   useEffect(() => { load() }, [country,status,source,sort,page])
   const remove = async b => {
     if (!window.confirm(`Delete ${b.company_name}?`)) return
-    try { await axios.delete(`/api/buyers/${b.id}`); setNotice('Buyer deleted'); load() } catch { setNotice('Delete failed') }
+    try { await apiClient.delete(`/buyers/${b.id}`); setNotice('Buyer deleted'); load() } catch { setNotice('Delete failed') }
   }
   const save = async form => {
     try {
-      if (modal?.id) await axios.put(`/api/buyers/${modal.id}`, form)
-      else await axios.post('/api/buyers', form)
+      if (modal?.id) await apiClient.put(`/buyers/${modal.id}`, form)
+      else await apiClient.post('/buyers', form)
       setModal(null); setNotice('Buyer saved successfully'); load()
     } catch (e) { setNotice(e.response?.data?.detail || 'Could not save buyer') }
   }
@@ -323,11 +325,11 @@ function Integrations() {
   const [logs,setLogs] = useState([])
   const [notice,setNotice] = useState('')
   const [modal,setModal] = useState(false)
-  const load=()=>{Promise.all([api('/api/integrations'),api('/api/integrations/logs')]).then(([r,l])=>{setRows(r);setLogs(l)}).catch(()=>setNotice('Unable to load integrations'))}
+  const load=()=>{Promise.all([api('/integrations'),api('/integrations/logs')]).then(([r,l])=>{setRows(r);setLogs(l)}).catch(()=>setNotice('Unable to load integrations'))}
   useEffect(load,[])
-  const sync=async id=>{try{const r=await axios.post(`/api/integrations/${id}/sync`);setNotice(r.data.simulated?'Demo synchronization completed. No external API was contacted.': 'Synchronization completed');load()}catch(e){setNotice(e.response?.data?.detail||'Synchronization failed')}}
+  const sync=async id=>{try{const r=await apiClient.post(`/integrations/${id}/sync`);setNotice(r.data.simulated?'Demo synchronization completed. No external API was contacted.': 'Synchronization completed');load()}catch(e){setNotice(e.response?.data?.detail||'Synchronization failed')}}
   const save=async form=>{
-    try{await axios.post('/api/integrations',form);setModal(false);setNotice('Integration configuration saved');load()}
+    try{await apiClient.post('/integrations',form);setModal(false);setNotice('Integration configuration saved');load()}
     catch(e){setNotice(e.response?.data?.detail||'Could not save integration')}
   }
   return <>
@@ -361,11 +363,11 @@ function Research() {
   const [modal,setModal]=useState(null)
   const [notice,setNotice]=useState('')
   const [search,setSearch]=useState('')
-  const load=()=>api(`/api/research?search=${encodeURIComponent(search)}`).then(d=>setRows(d.items)).catch(()=>setNotice('Unable to load research'))
+  const load=()=>api(`/research?search=${encodeURIComponent(search)}`).then(d=>setRows(d.items)).catch(()=>setNotice('Unable to load research'))
   useEffect(() => { load() }, [])
-  const save=async form=>{try{modal?.id?await axios.put(`/api/research/${modal.id}`,form):await axios.post('/api/research',form);setModal(null);setNotice('Research record saved');load()}catch(e){setNotice(e.response?.data?.detail||'Save failed')}}
-  const remove=async r=>{if(window.confirm(`Delete ${r.company_name}?`)){await axios.delete(`/api/research/${r.id}`);setNotice('Record deleted');load()}}
-  const saveBuyer=async r=>{try{await axios.post(`/api/research/${r.id}/save`);setNotice('Saved to buyer database')}catch(e){setNotice(e.response?.data?.detail||'Could not save buyer')}}
+  const save=async form=>{try{modal?.id?await apiClient.put(`/research/${modal.id}`,form):await apiClient.post('/research',form);setModal(null);setNotice('Research record saved');load()}catch(e){setNotice(e.response?.data?.detail||'Save failed')}}
+  const remove=async r=>{if(window.confirm(`Delete ${r.company_name}?`)){await apiClient.delete(`/research/${r.id}`);setNotice('Record deleted');load()}}
+  const saveBuyer=async r=>{try{await apiClient.post(`/research/${r.id}/save`);setNotice('Saved to buyer database')}catch(e){setNotice(e.response?.data?.detail||'Could not save buyer')}}
   return <>
     <PageHeader title="Manual Research" description="Track legitimate public-business research without automated scraping"
       actions={<button className="button primary" onClick={()=>setModal({})}><Plus size={16}/> Add research</button>}/>
@@ -399,12 +401,12 @@ function ImportExport() {
   const upload=async e=>{
     const file=e.target.files?.[0]; if(!file)return
     const form=new FormData(); form.append('file',file)
-    const endpoint=file.name.toLowerCase().endsWith('.xlsx')?'/api/import/excel':'/api/import/csv'
-    try{setNotice('Processing file...');const r=await axios.post(endpoint,form,{headers:{'Content-Type':'multipart/form-data'}});setPreview(r.data);setNotice('Import processed and valid records saved')}
+    const endpoint=file.name.toLowerCase().endsWith('.xlsx')?'/import/excel':'/import/csv'
+    try{setNotice('Processing file...');const r=await apiClient.post(endpoint,form,{headers:{'Content-Type':'multipart/form-data'}});setPreview(r.data);setNotice('Import processed and valid records saved')}
     catch(err){setNotice(err.response?.data?.detail||'Import failed')}
   }
   const download=async type=>{
-    const r=await axios.get(`/api/export/${type}`,{responseType:'blob'})
+    const r=await apiClient.get(`/export/${type}`,{responseType:'blob'})
     const url=URL.createObjectURL(r.data);const a=document.createElement('a')
     a.href=url;a.download=`buyers.${type==='excel'?'xlsx':'csv'}`;a.click();URL.revokeObjectURL(url)
   }
@@ -426,10 +428,10 @@ function Outreach() {
   const [buyers,setBuyers]=useState([])
   const [modal,setModal]=useState(null)
   const [notice,setNotice]=useState('')
-  const load=()=>Promise.all([api('/api/outreach'),api('/api/buyers?page_size=100')]).then(([o,b])=>{setRows(o.items);setBuyers(b.items)}).catch(()=>setNotice('Unable to load outreach'))
+  const load=()=>Promise.all([api('/outreach'),api('/buyers?page_size=100')]).then(([o,b])=>{setRows(o.items);setBuyers(b.items)}).catch(()=>setNotice('Unable to load outreach'))
   useEffect(() => { load() }, [])
-  const save=async f=>{const payload={...f,outreach_date:f.outreach_date||null,follow_up_date:f.follow_up_date||null,contact_email:f.contact_email||null};try{modal?.id?await axios.put(`/api/outreach/${modal.id}`,payload):await axios.post('/api/outreach',payload);setModal(null);setNotice('Outreach record saved');load()}catch(e){setNotice(e.response?.data?.detail||'Save failed')}}
-  const remove=async r=>{if(window.confirm('Delete this outreach record?')){await axios.delete(`/api/outreach/${r.id}`);setNotice('Outreach record deleted');load()}}
+  const save=async f=>{const payload={...f,outreach_date:f.outreach_date||null,follow_up_date:f.follow_up_date||null,contact_email:f.contact_email||null};try{modal?.id?await apiClient.put(`/outreach/${modal.id}`,payload):await apiClient.post('/outreach',payload);setModal(null);setNotice('Outreach record saved');load()}catch(e){setNotice(e.response?.data?.detail||'Save failed')}}
+  const remove=async r=>{if(window.confirm('Delete this outreach record?')){await apiClient.delete(`/outreach/${r.id}`);setNotice('Outreach record deleted');load()}}
   return <>
     <PageHeader title="Outreach Management" description="Track communications and follow-ups"
       actions={<button className="button primary" onClick={()=>setModal({})}><Plus size={16}/> Add outreach</button>}/>
@@ -457,10 +459,10 @@ function OutreachModal({record,buyers,onClose,onSave}) {
 function Analytics() {
   const [data,setData]=useState(null)
   const [error,setError]=useState('')
-  useEffect(() => { api('/api/analytics/overview').then(setData).catch(()=>setError('Unable to load analytics')) }, [])
+  useEffect(() => { api('/analytics/overview').then(setData).catch(()=>setError('Unable to load analytics')) }, [])
   return <>
     <PageHeader title="Analytics & Reports" description="Database-backed discovery and outreach reporting"
-      actions={<div className="button-row"><button className="button secondary" onClick={()=>window.open(`${axios.defaults.baseURL}/api/export/csv`,'_blank')}><Download size={16}/> CSV report</button><button className="button primary" onClick={()=>window.open(`${axios.defaults.baseURL}/api/export/excel`,'_blank')}><Download size={16}/> Excel report</button></div>}/>
+      actions={<div className="button-row"><button className="button secondary" onClick={()=>window.open('/api/export/csv','_blank')}><Download size={16}/> CSV report</button><button className="button primary" onClick={()=>window.open('/api/export/excel','_blank')}><Download size={16}/> Excel report</button></div>}/>
     {error&&<div className="alert error">{error}</div>}
     {data&&<div className="chart-grid">
       <ChartCard title="Buyers by Country"><ChartBar data={data.by_country}/></ChartCard>
@@ -477,17 +479,17 @@ function SettingsPage() {
   return <>
     <PageHeader title="Settings" description="Application and environment configuration"/>
     <div className="settings-grid">
-      <div className="card"><div className="card-title"><h2>Demo account</h2></div><div className="settings-row"><span>Account</span><strong>demo@export.demo</strong></div><div className="settings-row"><span>Authentication</span><strong>JWT session</strong></div></div>
-      <div className="card"><div className="card-title"><h2>Environment</h2></div><p className="muted">Configure <code>VITE_API_URL</code> for the frontend and database/JWT secrets in the backend environment. PostgreSQL is supported through <code>DATABASE_URL</code>.</p></div>
+      <div className="card"><div className="card-title"><h2>Demo account</h2></div><div className="settings-row"><span>Account setup</span><strong>Environment-provided</strong></div><div className="settings-row"><span>Authentication</span><strong>JWT session</strong></div></div>
+      <div className="card"><div className="card-title"><h2>Environment</h2></div><p className="muted">Configure <code>VITE_API_BASE_URL=/api</code> for same-origin frontend requests. Configure database and JWT secrets only in backend environment variables.</p></div>
     </div>
   </>
 }
 
 function Login() {
-  const [form,setForm]=useState({email:'demo@export.demo',password:'Demo@123'})
+  const [form,setForm]=useState({email:'',password:''})
   const [error,setError]=useState('')
   const navigate=useNavigate()
-  const submit=async e=>{e.preventDefault();try{const r=await axios.post('/api/auth/login',form);localStorage.setItem('token',r.data.access_token);axios.defaults.headers.common.Authorization=`Bearer ${r.data.access_token}`;navigate('/')}catch(err){setError(err.response?.data?.detail||'Login failed')}}
+  const submit=async e=>{e.preventDefault();try{const r=await apiClient.post('/auth/login',form);localStorage.setItem('token',r.data.access_token);apiClient.defaults.headers.common.Authorization=`Bearer ${r.data.access_token}`;navigate('/')}catch(err){setError(err.response?.data?.detail||'Login failed')}}
   return <div className="login-page"><form className="login-card" onSubmit={submit}><div className="brand centered"><div className="brand-mark"><Globe2 size={20}/></div><div><strong>ExportIntel</strong><span>Buyer Discovery</span></div></div><h1>Welcome back</h1><p>Sign in to manage international buyers.</p>{error&&<div className="alert error">{error}</div>}<Field label="Email"><input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field><Field label="Password"><input type="password" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></Field><button className="button primary full">Sign in</button></form></div>
 }
 

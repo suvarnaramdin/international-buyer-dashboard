@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.venv/
+backend/.venv/
+frontend/node_modules/
+
+# Build output
+dist/
+frontend/dist/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Local databases and sensitive environment files
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+!backend/.env.example
+
+# Logs and editor files
+*.log
+.DS_Store
+.vscode/
+.idea/
+.vercel/

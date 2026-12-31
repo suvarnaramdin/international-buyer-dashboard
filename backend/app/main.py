@@ -22,7 +22,13 @@ from .schemas import BuyerIn, IntegrationIn, LoginIn, OutreachIn, RegisterIn, Re
 load_dotenv()
 
 Base.metadata.create_all(bind=engine)
-app = FastAPI(title="International Buyer Discovery API", version="1.0.0")
+app = FastAPI(
+    title="International Buyer Discovery API",
+    version="1.0.0",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in os.getenv(
@@ -34,7 +40,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 security = HTTPBearer()
-JWT_SECRET = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
+JWT_SECRET = os.getenv("JWT_SECRET_KEY")
+if not JWT_SECRET:
+    if os.getenv("VERCEL") or os.getenv("ENVIRONMENT", "").lower() in {"production", "prod"}:
+        raise RuntimeError("JWT_SECRET_KEY must be configured in production")
+    JWT_SECRET = secrets.token_urlsafe(32)
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 
 
@@ -64,8 +74,14 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(security), 
 def seed_demo_data():
     db = next(get_db())
     try:
-        if not db.query(User).first():
-            db.add(User(name="Demo Exporter", email="demo@export.demo", password_hash=hash_password("Demo@123")))
+        demo_email = os.getenv("DEMO_ACCOUNT_EMAIL")
+        demo_password = os.getenv("DEMO_ACCOUNT_PASSWORD")
+        if demo_email and demo_password and not db.query(User).filter(User.email == demo_email).first():
+            db.add(User(
+                name=os.getenv("DEMO_ACCOUNT_NAME", "Demo Exporter"),
+                email=demo_email,
+                password_hash=hash_password(demo_password),
+            ))
         if not db.query(Buyer).first():
             countries = ["USA", "UK", "Canada", "Australia", "Germany", "France", "UAE", "Saudi Arabia", "Singapore", "Japan"]
             sources = ["API", "Google Search", "LinkedIn", "Business Directories", "Manual Entry"]
@@ -95,6 +111,11 @@ def seed_demo_data():
         db.commit()
     finally:
         db.close()
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "service": "International Buyer Discovery API"}
 
 
 @app.post("/api/auth/register")

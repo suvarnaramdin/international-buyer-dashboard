@@ -50,10 +50,17 @@ npm run dev
 
 Open http://localhost:5173.
 
+Create `frontend/.env` from `frontend/.env.example` for local same-origin API routing. Set `VITE_API_BASE_URL=/api`; Vite proxies `/api` to `VITE_DEV_API_TARGET`.
+
+## Vercel deployment
+
+The repository includes `vercel.json` for one Vercel project with separate `frontend` and `backend` services. The frontend is public at `/`; the FastAPI backend is public at `/api/*`.
+
+Set `DATABASE_URL` and `JWT_SECRET_KEY` in Vercel environment variables. SQLite is allowed only for local development. See [Vercel Deployment Guide](documentation/vercel-deployment-guide.md).
+
 ## Demo account
 
-- Email: `demo@export.demo`
-- Password: `Demo@123`
+Set `DEMO_ACCOUNT_EMAIL` and `DEMO_ACCOUNT_PASSWORD` in the backend environment to seed a demo account. These values must not be committed.
 
 The 30 seeded buyer companies are fictional sample records. They must not be presented as real or verified businesses.
 
